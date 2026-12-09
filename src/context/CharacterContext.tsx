@@ -104,6 +104,23 @@ interface CharacterContextType {
 const STORAGE_KEY_CHAR = 'dnd_dash_character_v4';
 const STORAGE_KEY_SPELLS = 'dnd_dash_master_spells_2024_v3';
 
+export const getClassBaseHp = (char: CharacterData): number => {
+  const conScore = char.abilities?.con?.score ?? 10;
+  const conMod = Math.floor((conScore - 10) / 2);
+  if (char.classes && char.classes.length > 0) {
+    const sum = char.classes.reduce((acc, c, idx) => {
+      const classHp =
+        c.hp !== undefined && c.hp > 0
+          ? c.hp
+          : calculateClassDefaultHp(c.hitDie || 'd8', c.level || 1, conMod, idx === 0);
+      return acc + classHp;
+    }, 0);
+    if (sum > 0) return sum;
+  }
+  const currentBonus = (char.hpBonus || 0) + (char.hpPerLevelBonus || 0) * (char.level || 1);
+  return Math.max(1, (char.hp?.max || 1) - currentBonus);
+};
+
 export const calculateArmorClass = (
   armorList: ArmorInfo[] = [],
   dexMod: number,
@@ -832,10 +849,15 @@ export const CharacterProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       };
     });
 
-    // 5. Total HP Max
-    const newMaxHp = finalClasses.reduce((sum, c) => sum + (c.hp || 0), 0);
+    // 5. Total HP Max (including global flat & per-level HP modifiers)
+    const classHpTotal = finalClasses.reduce((sum, c) => sum + (c.hp || 0), 0);
+    const totalHpBonus = (prev.hpBonus || 0) + (prev.hpPerLevelBonus || 0) * totalLevel;
+    const newMaxHp = Math.max(1, classHpTotal + totalHpBonus);
     const hpDiff = newMaxHp - prev.hp.max;
-    const newCurrentHp = Math.max(1, Math.min(newMaxHp, prev.hp.current + hpDiff));
+    const newCurrentHp =
+      hpDiff > 0
+        ? Math.max(1, Math.min(newMaxHp, prev.hp.current + hpDiff))
+        : Math.max(0, Math.min(newMaxHp, prev.hp.current));
 
     // 6. Hit Dice Pool
     const updatedHitDice: HitDiePool[] = finalClasses.map((c) => {

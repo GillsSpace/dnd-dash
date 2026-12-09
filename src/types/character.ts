@@ -186,6 +186,9 @@ export interface CharacterData {
     max: number;
     temp: number;
   };
+  hpBonus?: number;
+  hpPerLevelBonus?: number;
+  hpNote?: string;
   hitDice: HitDiePool[];
   deathSaves: {
     successes: number;

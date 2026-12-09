@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { useCharacter, calculateArmorClass } from '../../context/CharacterContext';
+import { useCharacter, calculateArmorClass, getClassBaseHp } from '../../context/CharacterContext';
 import { Tooltip } from '../common/Tooltip';
 import { Edit2 } from 'lucide-react';
 import { InitiativeModal } from '../modals/InitiativeModal';
 import { AcModal } from '../modals/AcModal';
+import { HpModal } from '../modals/HpModal';
 
 export const CombatSection: React.FC = () => {
   const {
@@ -17,6 +18,7 @@ export const CombatSection: React.FC = () => {
   } = useCharacter();
 
   const [customHpVal, setCustomHpVal] = useState('');
+  const [isHpModalOpen, setIsHpModalOpen] = useState(false);
   const [isInitiativeModalOpen, setIsInitiativeModalOpen] = useState(false);
   const [isAcModalOpen, setIsAcModalOpen] = useState(false);
 
@@ -67,6 +69,15 @@ export const CombatSection: React.FC = () => {
   });
   const effectiveAc = character.armorClass || computedTotalAc;
 
+  // Dynamic Max HP Modifier Breakdown
+  const totalLevel = Math.max(1, character.level || 1);
+  const baseClassHp = getClassBaseHp(character);
+  const flatHpBonus = character.hpBonus || 0;
+  const perLevelHpBonus = character.hpPerLevelBonus || 0;
+  const perLevelHpTotal = perLevelHpBonus * totalLevel;
+  const totalHpBonus = flatHpBonus + perLevelHpTotal;
+  const hasHpModifierOrNote = Boolean(flatHpBonus !== 0 || perLevelHpBonus !== 0 || character.hpNote);
+
   return (
     <div className="h-full flex flex-col space-y-1">
       {/* Banner */}
@@ -83,16 +94,75 @@ export const CombatSection: React.FC = () => {
               Hit Points
             </div>
             <div className="p-2 text-center">
-              <div className="flex items-baseline justify-center gap-1">
-                <span className="font-mono text-2xl font-extrabold text-stone-900">
-                  {character.hp.current}
-                </span>
-                <span className="font-mono text-stone-500 text-sm">/{character.hp.max}</span>
+              <div className="flex items-center justify-center gap-1.5 relative">
+                {hasHpModifierOrNote ? (
+                  <Tooltip
+                    content={
+                      <div className="space-y-1">
+                        <p className="font-fantasy font-bold text-amber-200 text-sm">
+                          {character.hpNote ? 'Hit Points Note' : 'Hit Points Breakdown'}
+                        </p>
+                        {character.hpNote && (
+                          <p className="text-xs text-stone-200 whitespace-pre-wrap">
+                            {character.hpNote}
+                          </p>
+                        )}
+                        {totalHpBonus !== 0 && (
+                          <p
+                            className={`text-[11px] text-stone-300 font-mono ${
+                              character.hpNote ? 'pt-1 border-t border-stone-700/70' : ''
+                            }`}
+                          >
+                            Class HP ({baseClassHp})
+                            {flatHpBonus !== 0 &&
+                              ` ${flatHpBonus > 0 ? '+' : '-'} Global (${Math.abs(flatHpBonus)})`}
+                            {perLevelHpBonus !== 0 &&
+                              ` ${perLevelHpTotal > 0 ? '+' : '-'} Per-Lvl (${
+                                perLevelHpBonus > 0 ? `+${perLevelHpBonus}` : perLevelHpBonus
+                              } × Lvl ${totalLevel})`}{' '}
+                            = <strong className="text-amber-200">{character.hp.max} Max HP</strong>
+                          </p>
+                        )}
+                      </div>
+                    }
+                  >
+                    <div className="flex items-baseline justify-center gap-1 cursor-help group/hp px-1 rounded hover:bg-stone-50 transition-colors">
+                      <span className="font-mono text-2xl font-extrabold text-stone-900">
+                        {character.hp.current}
+                      </span>
+                      <span className="font-mono text-stone-600 text-sm underline decoration-dotted decoration-amber-600/80 underline-offset-2 group-hover/hp:text-[#1f4e78]">
+                        /{character.hp.max}
+                      </span>
+                    </div>
+                  </Tooltip>
+                ) : (
+                  <div className="flex items-baseline justify-center gap-1">
+                    <span className="font-mono text-2xl font-extrabold text-stone-900">
+                      {character.hp.current}
+                    </span>
+                    <span className="font-mono text-stone-500 text-sm">/{character.hp.max}</span>
+                  </div>
+                )}
+
                 {character.hp.temp > 0 && (
-                  <span className="ml-1 text-[10px] font-mono font-bold text-cyan-800 bg-cyan-100 px-1 rounded border border-cyan-300">
+                  <span className="text-[10px] font-mono font-bold text-cyan-800 bg-cyan-100 px-1 rounded border border-cyan-300">
                     +{character.hp.temp} Temp
                   </span>
                 )}
+
+                <button
+                  type="button"
+                  onClick={() => setIsHpModalOpen(true)}
+                  className={`p-1 rounded transition-colors ${
+                    hasHpModifierOrNote
+                      ? 'text-[#1f4e78] bg-blue-50 hover:bg-blue-100 border border-blue-200'
+                      : 'text-stone-400 hover:text-stone-700 hover:bg-stone-100'
+                  }`}
+                  title="Edit Max HP modifier & note"
+                  aria-label="Edit Hit Points Modifier and Note"
+                >
+                  <Edit2 className="w-3.5 h-3.5" />
+                </button>
               </div>
 
               {/* Quick damage / heal buttons */}
@@ -244,14 +314,13 @@ export const CombatSection: React.FC = () => {
                         <Tooltip
                           content={
                             <div className="space-y-1">
-                              <p className="font-fantasy font-bold text-amber-300">Initiative Note</p>
-                              <p className="text-xs text-slate-200 whitespace-pre-wrap">{character.initiativeNote}</p>
+                              <p className="font-fantasy font-bold text-amber-200 text-sm">Initiative Note</p>
+                              <p className="text-xs text-stone-200 whitespace-pre-wrap">{character.initiativeNote}</p>
                             </div>
                           }
                         >
                           <div
                             className="w-14 h-10 bg-[#d9ead3] border border-[#276749] rounded flex items-center justify-center font-mono font-extrabold text-2xl text-stone-900 shadow-sm cursor-help hover:border-amber-600 transition-colors"
-                            title={character.initiativeNote}
                           >
                             {effectiveInitiative >= 0 ? `+${effectiveInitiative}` : effectiveInitiative}
                           </div>
@@ -286,13 +355,7 @@ export const CombatSection: React.FC = () => {
               })()}
             </div>
             <div className="bg-stone-100 border-t border-stone-300 text-[10px] text-stone-600 py-0.5 px-1 truncate text-center">
-              {character.initiativeNote ? (
-                <span className="text-amber-800 font-semibold truncate block" title={character.initiativeNote}>
-                  📝 {character.initiativeNote}
-                </span>
-              ) : (
-                'Bonus to Initiative rolls'
-              )}
+              Bonus to Initiative rolls
             </div>
           </div>
         </div>
@@ -491,6 +554,12 @@ export const CombatSection: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Hit Points Modifier & Note Modal */}
+      <HpModal
+        isOpen={isHpModalOpen}
+        onClose={() => setIsHpModalOpen(false)}
+      />
 
       {/* Armor Class Modal */}
       <AcModal
